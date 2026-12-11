@@ -171,11 +171,17 @@ def parse_readme():
     entries = []
     link = re.compile(r"^- \[(?P<title>.+?)\]\((?P<url>[^)]+)\), (?P<authors>.+) \((?P<year>[^)]+)\)\s*$")
     plain = re.compile(r"^- \*(?P<title>.+?)\*, (?P<authors>.+) \((?P<year>[^)]+)\)\s*$")
+    debates = []  # README "## " section headings, one per debate, in order
     for line in README.read_text().splitlines():
+        if line.startswith("## "):
+            debates.append(line[3:].strip())
+            continue
         m = link.match(line) or plain.match(line)
         if m:
             d = m.groupdict()
             d.setdefault("url", None)
+            d["debate_id"] = len(debates)  # 1-based
+            d["debate"] = debates[-1]
             entries.append(d)
     return entries
 
@@ -196,6 +202,9 @@ def build_nodes():
         n["arxiv"], n["arxiv_v"] = arxiv_id(n.get("url"))
         n["year_int"] = int(n["year"]) if n["year"].isdigit() else None
         n.setdefault("abstract", "")
+        # the essay and Huh et al. are not listed under any debate: -1 = unlabeled
+        n.setdefault("debate_id", -1)
+        n.setdefault("debate", "")
         year = n["year"].replace("c. ", "").replace(" ", "")
         n["fname"] = f"{i}_{author_slug(n['authors'])}_{year}.pdf"
     return nodes
@@ -512,9 +521,10 @@ def main():
 
     with open(ROOT / "nodelist.csv", "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["id", "title", "abstract", "pdf_path"])
+        w.writerow(["id", "title", "abstract", "pdf_path", "debate_id", "debate"])
         for n in nodes:
-            w.writerow([n["id"], n["title"], n["abstract"], n["pdf_path"]])
+            w.writerow([n["id"], n["title"], n["abstract"], n["pdf_path"],
+                        n["debate_id"], n["debate"]])
     with open(ROOT / "edgelist.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["source", "target"])
