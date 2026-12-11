@@ -1,0 +1,3 @@
+[submodule "prh-debates"]
+	path = prh-debates
+	url = https://github.com/sophicle/prh-debates.git

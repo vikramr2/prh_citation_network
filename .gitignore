@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# build_network.py download cache
+cache/
+
+# PDFs stay local (copyrighted material; ~580 MB). Paths are listed in nodelist.csv.
+papers/
