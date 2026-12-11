@@ -201,6 +201,7 @@ def build_nodes():
         n["id"] = i
         n["arxiv"], n["arxiv_v"] = arxiv_id(n.get("url"))
         n["year_int"] = int(n["year"]) if n["year"].isdigit() else None
+        n["first_year"] = first_year(n)
         n.setdefault("abstract", "")
         # the essay and Huh et al. are not listed under any debate: -1 = unlabeled
         n.setdefault("debate_id", -1)
@@ -456,6 +457,76 @@ def fulltext_edges(nodes):
     return edges
 
 
+def first_year(n):
+    """Year the work first appeared. arXiv ids start with the YYMM of the first version
+    (2305.06329 = May 2023), which can precede the venue year in the bibliography;
+    everything else uses the bibliography year, with BC years negative (Plato = -375)."""
+    if n["arxiv"]:
+        return 2000 + int(n["arxiv"][:2])
+    y = int(re.sub(r"\D", "", n["year"]))
+    return -y if "BC" in n["year"] else y
+
+
+def toposort_bins(n_nodes, edges):
+    """Topological layer of each node (edges are citing -> cited).
+
+    Bin 0 = cites nothing else in the network; otherwise 1 + the highest bin among the
+    nodes it cites. Citation cycles (mutual citations between preprint revisions) are
+    collapsed first: every node in a strongly connected component shares one bin.
+    """
+    adj = {v: [] for v in range(n_nodes)}
+    for s, t in edges:
+        adj[s].append(t)
+
+    # Tarjan's SCC algorithm, iterative
+    index, low, comp = {}, {}, {}
+    stack, on_stack, counter, n_comp = [], set(), 0, 0
+    for root in range(n_nodes):
+        if root in index:
+            continue
+        work = [(root, iter(adj[root]))]
+        index[root] = low[root] = counter
+        counter += 1
+        stack.append(root)
+        on_stack.add(root)
+        while work:
+            v, it = work[-1]
+            w = next(it, None)
+            if w is not None:
+                if w not in index:
+                    index[w] = low[w] = counter
+                    counter += 1
+                    stack.append(w)
+                    on_stack.add(w)
+                    work.append((w, iter(adj[w])))
+                elif w in on_stack:
+                    low[v] = min(low[v], index[w])
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[v])
+            if low[v] == index[v]:
+                while True:
+                    w = stack.pop()
+                    on_stack.discard(w)
+                    comp[w] = n_comp
+                    if w == v:
+                        break
+                n_comp += 1
+
+    # longest-path layering on the (acyclic) component graph
+    cites = {c: set() for c in range(n_comp)}
+    for s, t in edges:
+        if comp[s] != comp[t]:
+            cites[comp[s]].add(comp[t])
+    level = {}
+    for c in range(n_comp):  # Tarjan emits components in reverse topological order:
+        level[c] = 1 + max((level[d] for d in cites[c]), default=-1)  # cited ones first
+    cycles = [sorted(v for v in comp if comp[v] == c) for c in range(n_comp)
+              if sum(1 for v in comp if comp[v] == c) > 1]
+    return {v: level[comp[v]] for v in range(n_nodes)}, cycles
+
+
 def openalex_edges(nodes):
     owner = {}
     for n in nodes:
@@ -518,13 +589,17 @@ def main():
     e_ft = fulltext_edges(nodes)
     e_essay = {(0, n["id"]) for n in nodes[1:]}
     edges = sorted(e_oa | e_ft | e_essay)
+    bins, cycles = toposort_bins(len(nodes), edges)
+    for n in nodes:
+        n["toposort_bin"] = bins[n["id"]]
 
     with open(ROOT / "nodelist.csv", "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["id", "title", "abstract", "pdf_path", "debate_id", "debate"])
+        w.writerow(["id", "title", "abstract", "pdf_path", "debate_id", "debate",
+                    "year", "toposort_bin"])
         for n in nodes:
             w.writerow([n["id"], n["title"], n["abstract"], n["pdf_path"],
-                        n["debate_id"], n["debate"]])
+                        n["debate_id"], n["debate"], n["first_year"], n["toposort_bin"]])
     with open(ROOT / "edgelist.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["source", "target"])
@@ -546,10 +621,13 @@ def main():
     no_abs = [n["id"] for n in nodes if not n["abstract"]]
     print(f"nodes without abstract: {no_abs}")
     by_id = {n["id"]: n for n in nodes}
-    back = [(s, t) for s, t in edges
-            if by_id[s]["year_int"] and by_id[t]["year_int"]
-            and by_id[s]["year_int"] < by_id[t]["year_int"]]
-    print(f"edges citing a later-dated node: {len(back)} {back}")
+    back = [(s, t) for s, t in edges if by_id[s]["first_year"] < by_id[t]["first_year"]]
+    print(f"edges citing a node that first appeared later: {len(back)} {back}")
+    print(f"citation cycles (share a toposort bin): {cycles}")
+    counts = {}
+    for n in nodes:
+        counts[n["toposort_bin"]] = counts.get(n["toposort_bin"], 0) + 1
+    print("nodes per toposort bin:", dict(sorted(counts.items())))
     indeg = {}
     for _, t in edges:
         indeg[t] = indeg.get(t, 0) + 1
