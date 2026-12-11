@@ -13,6 +13,8 @@ Edges (source cites target) are the union of:
 
 Outputs: nodelist.csv, edgelist.csv, papers/{id}_{authors}_{year}.pdf.
 Uses the standard library only, plus `pdftotext` (poppler). Downloads are cached in cache/.
+
+Run from anywhere:  python3 assembly/build_network.py
 """
 
 import csv
@@ -30,7 +32,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent  # repo root (this file is in assembly/)
 README = ROOT / "prh-debates" / "README.md"
 ESSAY_PDF = ROOT / "prh-debates" / "prh-debates.pdf"
 PAPERS = ROOT / "papers"

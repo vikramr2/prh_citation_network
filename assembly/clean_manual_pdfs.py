@@ -5,6 +5,8 @@ the PDFs that were found by hand and dropped into papers/.
 The untouched originals are kept in cache/originals/ and every run rebuilds the
 cleaned file from them, so the page lists below can be edited and re-run safely.
 Needs pikepdf (pip install pikepdf) and poppler's pdftotext.
+
+Run:  cache/venv/bin/python assembly/clean_manual_pdfs.py
 """
 
 import shutil
@@ -13,7 +15,7 @@ from pathlib import Path
 
 import pikepdf
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent  # repo root (this file is in assembly/)
 PAPERS = ROOT / "papers"
 ORIGINALS = ROOT / "cache" / "originals"
 
