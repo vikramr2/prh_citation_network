@@ -30,6 +30,17 @@
   for (const e of edges) { cites.get(e.s.id).push(e.t); citedBy.get(e.t.id).push(e.s); }
   for (const n of nodes) n.r = 3.5 + 1.6 * Math.sqrt(n.indeg);
 
+  // The PDFs are local only (never deployed). Offer "Open PDF" from disk, or when the
+  // server actually has papers/; the hosted page falls back to the "Source" link.
+  let localPdfs = location.protocol === "file:";
+  if (!localPdfs) {
+    const probe = nodes.find(n => n.pdf);
+    if (probe) fetch(probe.pdf, { method: "HEAD" }).then(r => {
+      localPdfs = r.ok;
+      if (localPdfs && state.selected != null) renderPanel();
+    }).catch(() => {});
+  }
+
   const color = id => `var(--d${id < 0 ? 0 : id})`;
   const yearText = y => (y < 0 ? `${-y} BC` : String(y));
   const label = n => `${n.authors} ${yearText(n.year)}`;
@@ -427,9 +438,14 @@
     const deb = panel.append("div").attr("class", "deb");
     deb.append("span").attr("class", "sw").style("background", color(n.debate));
     deb.append("span").text(debateName.get(n.debate));
-    if (n.pdf) {
-      panel.append("div").append("a").attr("class", "pdf").attr("href", n.pdf)
+    const links = panel.append("div").attr("class", "links");
+    if (n.pdf && localPdfs) {
+      links.append("a").attr("class", "pdf").attr("href", n.pdf)
         .attr("target", "_blank").attr("rel", "noopener").text("Open PDF ↗");
+    }
+    if (n.url) {
+      links.append("a").attr("class", "pdf").attr("href", n.url)
+        .attr("target", "_blank").attr("rel", "noopener").text("Source ↗");
     }
     panel.append("h3").text("Abstract");
     panel.append("p").attr("class", n.abstract ? "abs" : "abs none")

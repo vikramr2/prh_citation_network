@@ -23,7 +23,7 @@ def main():
     rows = list(csv.DictReader(open(ROOT / "nodelist.csv", newline="")))
     edges = [[int(r["source"]), int(r["target"])]
              for r in csv.DictReader(open(ROOT / "edgelist.csv", newline=""))]
-    authors = {n["id"]: n["authors"] for n in build_nodes()}
+    built = {n["id"]: n for n in build_nodes()}
 
     indeg, outdeg = {}, {}
     for s, t in edges:
@@ -39,7 +39,7 @@ def main():
         nodes.append({
             "id": i,
             "title": r["title"],
-            "authors": authors[i],
+            "authors": built[i]["authors"],
             "year": int(r["year"]),
             "bin": int(r["toposort_bin"]),
             "debate": d,
@@ -47,6 +47,8 @@ def main():
             # viz/papers is a symlink to ../papers, so the link stays inside viz/ and works
             # from disk and from a server rooted at viz/ or at the repo root
             "pdf": r["pdf_path"] or None,
+            # public link to the paper; the hosted page uses it, since PDFs aren't deployed
+            "url": built[i].get("url"),
             "indeg": indeg.get(i, 0),
             "outdeg": outdeg.get(i, 0),
         })
