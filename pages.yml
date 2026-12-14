@@ -1,0 +1,39 @@
+# Publish the visualizer (viz/) to GitHub Pages. The site is served under the owner's
+# user-site domain at /prh_citation_network/. The PDFs are never deployed: viz/papers is
+# a symlink to the local-only papers/ folder, so the hosted page links to each paper's
+# source instead.
+name: Deploy visualizer
+
+on:
+  push:
+    branches: [main]
+    paths: ["viz/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage site
+        run: |
+          mkdir _site
+          cp viz/index.html viz/app.js viz/data.js _site/
+          cp -R viz/vendor _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
